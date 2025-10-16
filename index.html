@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>📊 Data Master Challenge</title>
+<style>
+body {
+  margin: 0;
+  font-family: "Poppins", sans-serif;
+  overflow: hidden;
+  background: linear-gradient(135deg, #e0f7fa, #b2ebf2);
+}
+#levelSelectBox {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  padding: 25px;
+  border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+  text-align: center;
+  z-index: 20;
+  font-size: 18px;
+}
+button {
+  padding: 10px 18px;
+  font-size: 16px;
+  border: none;
+  border-radius: 8px;
+  background: #00796b;
+  color: white;
+  cursor: pointer;
+  margin: 6px;
+}
+button:hover { background: #004d40; }
+#questionBox {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: white;
+  padding: 15px 25px;
+  border-radius: 10px;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+#question { font-weight: bold; font-size: 18px; text-align: center; }
+#choices {
+  display: grid;
+  grid-template-columns: repeat(2, 160px);
+  gap: 10px;
+  margin-top: 5px;
+}
+.choiceBtn {
+  background: #0077cc;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.choiceBtn:hover { background: #005fa3; }
+#answerInput {
+  font-size: 17px;
+  padding: 6px;
+  width: 300px;
+  text-align: center;
+  border: 2px solid #333;
+  border-radius: 6px;
+}
+#hintDisplay {
+  position: absolute;
+  top: 150px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 17px;
+  font-weight: bold;
+  color: orange;
+  z-index: 20;
+}
+#correctPopup {
+  position: absolute;
+  top: 180px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 24px;
+  font-weight: bold;
+  color: green;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  z-index: 20;
+}
+#restartBtn, #homeBtn {
+  position: absolute;
+  top: 10px;
+  font-size: 16px;
+  padding: 5px 10px;
+  cursor: pointer;
+  z-index: 10;
+  border: none;
+  border-radius: 8px;
+}
+#restartBtn { right: 10px; background: #ff7043; color: white; }
+#homeBtn { left: 10px; background: #26a69a; color: white; }
+#scoreDisplay {
+  font-size: 16px;
+  font-weight: bold;
+  color: #00796b;
+}
+canvas { display: block; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="levelSelectBox">
+  <h2>📊 Data Master Challenge</h2>
+  <p>Select your level:</p>
+  <button onclick="startGame(1)">Level 1 - Data Types</button><br>
+  <button onclick="startGame(2)">Level 2 - Graphs & Displays</button><br>
+  <button onclick="startGame(3)">Level 3 - Interpretation</button>
+</div>
+
+<div id="questionBox">
+  <div id="scoreDisplay">Score: 0 / 10</div>
+  <div id="question">Loading...</div>
+  <input id="answerInput" type="text" readonly placeholder="Drop or click your answer">
+  <div id="choices"></div>
+  <div>
+    <button id="submitBtn">Submit</button>
+    <button id="hintBtn" style="background:orange;">Hint</button>
+  </div>
+</div>
+
+<div id="hintDisplay"></div>
+<div id="correctPopup">✅ Correct!</div>
+<button id="restartBtn">Restart</button>
+<button id="homeBtn">Home</button>
+<canvas id="gameCanvas"></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<script>
+// --- 3D setup ---
+const canvas = document.getElementById("gameCanvas");
+const renderer = new THREE.WebGLRenderer({canvas});
+renderer.setSize(window.innerWidth, window.innerHeight);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0,10,20);
+camera.lookAt(0,0,0);
+scene.add(new THREE.DirectionalLight(0xffffff,1));
+scene.add(new THREE.AmbientLight(0x404040,1.5));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(100,100), new THREE.MeshLambertMaterial({color:0xa5d6a7}));
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const player = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshLambertMaterial({color:0x0000ff}));
+player.position.set(0,0.5,0);
+scene.add(player);
+
+let barriers = [];
+function createBarriers() {
+  barriers.forEach(b => scene.remove(b.mesh));
+  barriers = [];
+  let z = 0;
+  for (let i = 0; i < 10; i++) {
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(2,2,2), new THREE.MeshLambertMaterial({color:0xff5252}));
+    barrier.position.set(0,1,z - 4*i);
+    scene.add(barrier);
+    barriers.push({mesh: barrier});
+  }
+}
+
+// --- Question bank ---
+const qData = {
+  1: [
+    {q:"Is 'Eye Colour' categorical or numerical?", a:"Categorical", choices:["Categorical","Numerical"], hint:"It's a label, not a number."},
+    {q:"Is 'Number of Pets' discrete or continuous?", a:"Discrete", choices:["Discrete","Continuous"], hint:"Whole-number counts."},
+    {q:"Is 'Height' discrete or continuous?", a:"Continuous", choices:["Discrete","Continuous"], hint:"It can be measured in decimals."},
+    {q:"Is 'Favourite Food' categorical or numerical?", a:"Categorical", choices:["Categorical","Numerical"], hint:"Categories → not measured."},
+    {q:"Is 'Age in years' discrete or continuous?", a:"Continuous", choices:["Discrete","Continuous"], hint:"Measured, not counted."},
+    {q:"Is 'House Number' categorical or numerical?", a:"Numerical", choices:["Categorical","Numerical"], hint:"It’s a number, even if used as a label."},
+    {q:"What type of data is 'Brand of Phone'?", a:"Categorical", choices:["Categorical","Numerical"], hint:"Different names or groups."},
+    {q:"'Temperature in °C' is an example of:", a:"Continuous", choices:["Discrete","Continuous"], hint:"Can take any value within a range."},
+    {q:"Is 'Shoe Size' discrete or continuous?", a:"Discrete", choices:["Discrete","Continuous"], hint:"Has fixed intervals like 7, 7.5, 8..."},
+    {q:"'Favourite Subject' is what type of variable?", a:"Categorical", choices:["Categorical","Numerical"], hint:"Represents non-numeric categories."}
+  ],
+  2: [
+    {q:"Best graph for 'Favourite Sport'?", a:"Bar Chart", choices:["Bar Chart","Line Graph","Histogram"], hint:"Categories → Bar Chart."},
+    {q:"Best graph for 'Test Score Ranges'?", a:"Histogram", choices:["Pie Chart","Histogram","Bar Chart"], hint:"Ranges → Histogram."},
+    {q:"Best graph for 'Market Share of Brands'?", a:"Pie Chart", choices:["Bar Chart","Line Graph","Pie Chart"], hint:"Proportions → Pie Chart."},
+    {q:"Best graph to show 'Trend in Temperature over Time'?", a:"Line Graph", choices:["Line Graph","Bar Chart","Dot Plot"], hint:"Trends → Line Graph."},
+    {q:"Which display shows frequencies with stems and leaves?", a:"Stem-and-leaf", choices:["Stem-and-leaf","Histogram","Pie Chart"], hint:"Used for small datasets."},
+    {q:"What type of display is used to compare two categories?", a:"Double Bar Chart", choices:["Double Bar Chart","Pie Chart","Line Graph"], hint:"Shows comparison side-by-side."},
+    {q:"Which graph is best for showing relationship between two numerical variables?", a:"Scatter Plot", choices:["Scatter Plot","Bar Chart","Histogram"], hint:"Shows correlation visually."},
+    {q:"A graph showing parts of a whole is a:", a:"Pie Chart", choices:["Pie Chart","Dot Plot","Line Graph"], hint:"Slices show percentages or proportions."},
+    {q:"To display frequency distribution of age groups, use:", a:"Histogram", choices:["Line Graph","Histogram","Bar Chart"], hint:"Groups of data → Histogram."},
+    {q:"Which graph is best for displaying survey results?", a:"Bar Chart", choices:["Bar Chart","Pie Chart","Stem-and-leaf"], hint:"Each bar represents a response category."}
+  ],
+  3: [
+    {q:"Which average is most affected by outliers?", a:"Mean", choices:["Mean","Median","Mode"], hint:"Extreme values affect the mean."},
+    {q:"For skewed data, which measure of centre is best?", a:"Median", choices:["Mean","Median","Mode"], hint:"Median resists the effect of outliers."},
+    {q:"If most scores are low with few high scores, data is:", a:"Right-skewed", choices:["Left-skewed","Right-skewed","Symmetrical"], hint:"Tail on the right side."},
+    {q:"A value much higher or lower than the rest is called:", a:"Outlier", choices:["Median","Outlier","Mode"], hint:"Unusually distant from the rest."},
+    {q:"If data are symmetric, mean and median are:", a:"Equal", choices:["Equal","Different","Undefined"], hint:"They align in the centre."},
+    {q:"Which measure shows how spread out data are?", a:"Range", choices:["Mode","Range","Median"], hint:"Largest minus smallest value."},
+    {q:"A frequency table helps to:", a:"Organise data", choices:["Collect data","Organise data","Graph data"], hint:"Summarises counts or frequencies."},
+    {q:"Which measure of centre represents the most frequent value?", a:"Mode", choices:["Mean","Median","Mode"], hint:"Appears most often."},
+    {q:"If a graph has a long tail to the left, it is:", a:"Left-skewed", choices:["Right-skewed","Left-skewed","Symmetrical"], hint:"Tail on the left side."},
+    {q:"When data has two most frequent values, it is called:", a:"Bimodal", choices:["Bimodal","Uniform","Skewed"], hint:"Two peaks in the distribution."}
+  ]
+};
+
+let questions = [], currentQ = 0, score = 0;
+const questionEl = document.getElementById("question");
+const answerInput = document.getElementById("answerInput");
+const choicesDiv = document.getElementById("choices");
+const correctPopup = document.getElementById("correctPopup");
+const hintDisplay = document.getElementById("hintDisplay");
+const scoreDisplay = document.getElementById("scoreDisplay");
+
+// --- Load Question ---
+function loadQuestion() {
+  if (currentQ < questions.length) {
+    const qObj = questions[currentQ];
+    questionEl.textContent = qObj.q;
+    answerInput.value = "";
+    hintDisplay.textContent = "";
+    choicesDiv.innerHTML = "";
+    scoreDisplay.textContent = `Score: ${score} / ${questions.length}`;
+
+    qObj.choices.forEach(ch => {
+      const btn = document.createElement("button");
+      btn.textContent = ch;
+      btn.className = "choiceBtn";
+      btn.onclick = () => answerInput.value = ch;
+      btn.draggable = true;
+      btn.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", ch));
+      choicesDiv.appendChild(btn);
+    });
+    answerInput.ondragover = e => e.preventDefault();
+    answerInput.ondrop = e => { e.preventDefault(); answerInput.value = e.dataTransfer.getData("text/plain"); };
+  } else {
+    confetti({ particleCount: 300, spread: 150, origin: { y: 0.6 } });
+    alert(`🎉 Level Complete! Final Score: ${score} / ${questions.length}`);
+    document.getElementById("questionBox").style.display = "none";
+    document.getElementById("levelSelectBox").style.display = "block";
+  }
+}
+
+// --- Submit Answer ---
+function submitAnswer() {
+  const ans = answerInput.value.trim();
+  const correct = questions[currentQ].a;
+  if (ans === correct) {
+    if (barriers[currentQ]) barriers[currentQ].mesh.visible = false;
+    score++;
+    correctPopup.style.opacity = 1;
+    confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+    setTimeout(() => { correctPopup.style.opacity = 0; currentQ++; loadQuestion(); }, 1000);
+  } else {
+    alert("❌ Try again!");
+  }
+}
+
+// --- Buttons ---
+document.getElementById("submitBtn").addEventListener("click", submitAnswer);
+document.getElementById("hintBtn").addEventListener("click", () => {
+  if (currentQ < questions.length) hintDisplay.textContent = "💡 " + questions[currentQ].hint;
+});
+document.getElementById("restartBtn").addEventListener("click", restartGame);
+document.getElementById("homeBtn").addEventListener("click", () => {
+  document.getElementById("levelSelectBox").style.display = "block";
+  document.getElementById("questionBox").style.display = "none";
+});
+
+// --- Restart ---
+function restartGame() {
+  score = 0;
+  currentQ = 0;
+  createBarriers();
+  loadQuestion();
+  hintDisplay.textContent = "";
+  correctPopup.style.opacity = 0;
+}
+
+// --- Enter key ---
+window.addEventListener("keydown", e => {
+  if (e.key === "Enter" && document.getElementById("questionBox").style.display !== "none") {
+    submitAnswer();
+  }
+});
+
+// --- Start game ---
+function startGame(level) {
+  document.getElementById("levelSelectBox").style.display = "none";
+  document.getElementById("questionBox").style.display = "flex";
+  questions = qData[level].sort(() => 0.5 - Math.random()).slice(0, 10);
+  currentQ = 0;
+  score = 0;
+  createBarriers();
+  loadQuestion();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
